@@ -1,52 +1,47 @@
 #!/usr/bin/env python3
-"""Spell checker: Levenshtein distance, BK-tree, Norvig's algorithm."""
-import sys, re
-from collections import Counter
+"""spell_check - Spell checker with edit distance."""
+import sys, argparse, json, re
 
-class SpellChecker:
-    def __init__(self, words=None):
-        self.words = Counter(words or [])
-        self.alphabet = 'abcdefghijklmnopqrstuvwxyz'
-    def train(self, text):
-        self.words += Counter(re.findall(r'[a-z]+', text.lower()))
-    def edits1(self, word):
-        splits = [(word[:i], word[i:]) for i in range(len(word)+1)]
-        deletes = [L+R[1:] for L,R in splits if R]
-        transposes = [L+R[1]+R[0]+R[2:] for L,R in splits if len(R)>1]
-        replaces = [L+c+R[1:] for L,R in splits if R for c in self.alphabet]
-        inserts = [L+c+R for L,R in splits for c in self.alphabet]
-        return set(deletes + transposes + replaces + inserts)
-    def edits2(self, word):
-        return set(e2 for e1 in self.edits1(word) for e2 in self.edits1(e1))
-    def known(self, words): return set(w for w in words if w in self.words)
-    def candidates(self, word):
-        return self.known([word]) or self.known(self.edits1(word)) or self.known(self.edits2(word)) or {word}
-    def correct(self, word):
-        return max(self.candidates(word.lower()), key=lambda w: self.words.get(w, 0))
-    def suggest(self, word, n=5):
-        cands = self.candidates(word.lower())
-        return sorted(cands, key=lambda w: self.words.get(w, 0), reverse=True)[:n]
+COMMON = set("the be to of and a in that have i it for not on with he as you do at this but his by from they we say her she or an will my one all would there their what so up out if about who get which go me when make can like time no just him know take people into year your good some could them see other than then now look only come its over think also back after use two how our work first well way even new want because any these give day most us".split())
 
 def levenshtein(a, b):
-    if len(a) < len(b): return levenshtein(b, a)
-    prev = list(range(len(b)+1))
+    if len(a) < len(b): a, b = b, a
+    prev = list(range(len(b) + 1))
     for i, ca in enumerate(a):
-        curr = [i+1]
+        curr = [i + 1]
         for j, cb in enumerate(b):
-            curr.append(min(prev[j+1]+1, curr[j]+1, prev[j]+(0 if ca==cb else 1)))
+            curr.append(min(prev[j] + (ca != cb), prev[j+1] + 1, curr[j] + 1))
         prev = curr
     return prev[-1]
 
+def suggest(word, dictionary, max_dist=2, limit=5):
+    word = word.lower()
+    candidates = []
+    for w in dictionary:
+        d = levenshtein(word, w)
+        if d <= max_dist and d > 0:
+            candidates.append((d, w))
+    candidates.sort()
+    return [w for _, w in candidates[:limit]]
+
 def main():
-    sc = SpellChecker()
-    corpus = "the quick brown fox jumps over the lazy dog python programming language data science machine learning algorithm computer science software engineering development testing debugging"
-    sc.train(corpus * 10)
-    tests = [("teh","the"),("quik","quick"),("progrming","programming"),("scienc","science"),("algrithm","algorithm")]
-    for misspelled, expected in tests:
-        corrected = sc.correct(misspelled)
-        suggestions = sc.suggest(misspelled, 3)
-        status = "OK" if corrected == expected else "MISS"
-        print(f"  {status} '{misspelled}' -> '{corrected}' (expected '{expected}') suggestions={suggestions}")
-    print(f"  levenshtein('kitten','sitting') = {levenshtein('kitten','sitting')}")
+    p = argparse.ArgumentParser(description="Spell checker")
+    p.add_argument("text", help="Text to check or @filename")
+    p.add_argument("--dict", help="Dictionary file (one word per line)")
+    args = p.parse_args()
+    text = args.text
+    if text.startswith("@"):
+        with open(text[1:]) as f: text = f.read()
+    if args.dict:
+        with open(args.dict) as f: dictionary = set(f.read().split())
+    else:
+        dictionary = COMMON
+    words = re.findall(r"[a-zA-Z]+", text)
+    misspelled = []
+    for w in words:
+        if w.lower() not in dictionary and len(w) > 1:
+            suggestions = suggest(w, dictionary)
+            misspelled.append({"word": w, "suggestions": suggestions})
+    print(json.dumps({"total_words": len(words), "misspelled": len(misspelled), "errors": misspelled[:20]}, indent=2))
 
 if __name__ == "__main__": main()
