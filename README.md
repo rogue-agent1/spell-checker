@@ -1,14 +1,9 @@
-# spell-check
+# spell-checker
 
-Simple spell checker with Levenshtein distance
+Spell checker with edit distance and suggestions. Single-file Python CLI, zero dependencies.
 
 ## Usage
 
 ```bash
-python3 spell_check.py --help
+python3 spell_check.py
 ```
-
-## Features
-
-- Zero dependencies (Python 3.8+)
-- Single file implementation
